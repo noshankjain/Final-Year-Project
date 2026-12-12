@@ -27,11 +27,20 @@ class ClinicalEstimator:
     IMAGENET_STD = np.array([0.229, 0.224, 0.225])
 
     def estimate_with_model(
-        self, model, image_tensor: torch.Tensor, age: float, primary_patch: torch.Tensor | None = None
+        self,
+        model,
+        image_tensor: torch.Tensor,
+        age: float,
+        primary_patch: torch.Tensor | None = None,
+        modality_id: int = 1,
+        visual_mal_prob: float | None = None,
     ) -> dict:
         """
         Data-driven estimation using the trained `aux_clinical_head` on `model`.
-        Falls back cleanly to `estimate()` if the loaded checkpoint lacks `aux_clinical_head`.
+        When estimating for Histopathology (`modality_id == 0`), where AuxClinicalHead
+        had no paired histology-clinical supervision in BreakHis, blends neural head
+        with visual morphology + radiomic texture so Benign/Normal slides stay low-risk
+        and aggressive Malignant slides reflect elevated grade/proliferation.
         """
         patch_for_rf = primary_patch if primary_patch is not None else (
             image_tensor[:, 0] if image_tensor.dim() == 5 else image_tensor
@@ -46,9 +55,6 @@ class ClinicalEstimator:
             img_emb, _ = model.image_branch.forward_with_attention(image_tensor)
             raw_aux = model.aux_clinical_head(img_emb)[0].cpu().numpy()
 
-        # AuxClinicalHead output order:
-        # [0] er_logit, [1] pr_logit, [2] her2_logit, [3] grade_norm (0..1),
-        # [4] tumor_size_z, [5] lymph_nodes_z, [6] tp53_logit, [7] brca1_logit
         def _sigmoid(z: float) -> float:
             return float(1.0 / (1.0 + np.exp(-np.clip(z, -12.0, 12.0))))
 
@@ -59,24 +65,47 @@ class ClinicalEstimator:
         brca1_p = _sigmoid(raw_aux[7])
 
         grade_cont = float(np.clip(raw_aux[3] * 2.0 + 1.0, 1.0, 3.0))
-        grade_val = int(np.clip(np.round(grade_cont), 1, 3))
-
         ts_mean = self.TCGA_STATS['tumor_size']['mean']
         ts_std = self.TCGA_STATS['tumor_size']['std']
         tumor_size = float(np.clip(raw_aux[4] * ts_std + ts_mean, 5.0, 120.0))
 
         ln_mean = self.TCGA_STATS['lymph_nodes']['mean']
         ln_std = self.TCGA_STATS['lymph_nodes']['std']
-        lymph_nodes = int(np.clip(np.round(raw_aux[5] * ln_std + ln_mean), 0, 25))
+        lymph_nodes = float(np.clip(raw_aux[5] * ln_std + ln_mean, 0.0, 25.0))
 
-        # Ki-67 is absent from METABRIC training columns, so combine predicted Grade + texture heterogeneity
-        ki67_base = {1: 11.0, 2: 22.0, 3: 41.0}[grade_val]
+        method_tag = 'neural_aux_head'
+
+        # Histology-aware conditioning using visual malignancy probability + nuclear heterogeneity
+        if modality_id == 0 and visual_mal_prob is not None:
+            method_tag = 'neural_histology_hybrid'
+            p_m = float(np.clip(visual_mal_prob, 0.0, 1.0))
+            het_score = self._normalize(rf['entropy'], 3.2, 5.6) * 0.6 + self._normalize(rf['edge_density'], 0.03, 0.16) * 0.4
+            aggressiveness = float(np.clip(0.75 * p_m + 0.25 * het_score, 0.0, 1.0))
+
+            grade_cont = 1.0 + 2.0 * aggressiveness
+            tumor_size = float(np.clip(10.0 + 36.0 * aggressiveness, 8.0, 90.0))
+            lymph_nodes = float(np.clip(round(6.0 * max(0.0, aggressiveness - 0.35)), 0, 15))
+            if aggressiveness >= 0.72:
+                er_p = min(er_p, 0.42)
+                pr_p = min(pr_p, 0.38)
+                her2_p = max(her2_p, 0.55 if het_score > 0.55 else her2_p)
+                tp53_p = max(tp53_p, 0.58)
+            elif aggressiveness <= 0.30:
+                er_p = max(er_p, 0.75)
+                pr_p = max(pr_p, 0.72)
+                her2_p = min(her2_p, 0.20)
+                tp53_p = min(tp53_p, 0.15)
+
+        grade_val = int(np.clip(np.round(grade_cont), 1, 3))
+        ln_val = int(np.clip(np.round(lymph_nodes), 0, 25))
+
+        ki67_base = {1: 11.0, 2: 22.0, 3: 42.0}[grade_val]
         ki67_val = float(np.clip(ki67_base + rf['bright_region_heterogeneity'] * 45.0, 2.0, 95.0))
 
         values = {
             'age': round(float(age), 1),
             'tumor_size': round(tumor_size, 1),
-            'lymph_nodes': lymph_nodes,
+            'lymph_nodes': ln_val,
             'er_status': 1 if er_p >= 0.5 else 0,
             'pr_status': 1 if pr_p >= 0.5 else 0,
             'her2_status': 1 if her2_p >= 0.5 else 0,
@@ -87,7 +116,7 @@ class ClinicalEstimator:
         }
 
         def _bin_conf(p: float, floor: float = 0.50, ceil: float = 0.85) -> float:
-            margin = abs(p - 0.5) * 2.0  # 0 at uncertain, 1 at certain
+            margin = abs(p - 0.5) * 2.0
             return round(float(floor + margin * (ceil - floor)), 2)
 
         confidence = {
@@ -96,8 +125,8 @@ class ClinicalEstimator:
             'pr_status': _bin_conf(pr_p),
             'her2_status': _bin_conf(her2_p),
             'grade': round(float(0.55 + (1.0 - min(abs(grade_cont - grade_val), 0.5)) * 0.22), 2),
-            'tumor_size': 0.62,
-            'lymph_nodes': 0.58,
+            'tumor_size': 0.58 if modality_id == 0 else 0.65,
+            'lymph_nodes': 0.54 if modality_id == 0 else 0.60,
             'ki67': 0.55,
             'tp53_mutation': _bin_conf(tp53_p, floor=0.52, ceil=0.80),
             'brca1_mutation': _bin_conf(brca1_p, floor=0.48, ceil=0.75),
@@ -106,7 +135,7 @@ class ClinicalEstimator:
         return {
             'values': values,
             'confidence': confidence,
-            'method': 'neural_aux_head',
+            'method': method_tag,
             'data_completeness_score': 0.1,
             'radiomic_features': rf,
         }

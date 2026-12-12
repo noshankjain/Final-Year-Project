@@ -16,7 +16,7 @@ import api from '../services/api';
 import toast from 'react-hot-toast';
 
 // ─── Confidence interval bar ──────────────────────────────────────────────────
-const ConfidenceIntervalBar = ({ confidence, lower, upper, patientMode }) => {
+const ConfidenceIntervalBar = ({ confidence, lower, upper, patientMode, label = 'Confidence' }) => {
   const pct = Math.round(confidence * 100);
   const lPct = Math.round(lower * 100);
   const uPct = Math.round(upper * 100);
@@ -24,7 +24,7 @@ const ConfidenceIntervalBar = ({ confidence, lower, upper, patientMode }) => {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex justify-between items-center text-xs">
-        <span style={{ color: 'var(--text-secondary)' }}>Confidence</span>
+        <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
         <span className="font-bold" style={{ color: 'var(--text-primary)' }}>{pct}%</span>
       </div>
       <div className="relative h-3 rounded-full overflow-visible" style={{ background: 'var(--surface-base)' }}>
@@ -52,24 +52,43 @@ const ConfidenceIntervalBar = ({ confidence, lower, upper, patientMode }) => {
 
 // ─── Early Warning Score card (for patient mode) ──────────────────────────────
 const EarlyWarningCard = ({ diagnosis, confidence, lower, upper }) => {
-  const pct = Math.round(confidence * 100);
-  const lPct = Math.round(lower * 100);
-  const uPct = Math.round(upper * 100);
+  const isBenign = diagnosis?.toLowerCase() === 'benign';
+  const modelConfPct = Math.round((confidence ?? 0.5) * 100);
+
+  // Convert prediction confidence into malignancy probability so Benign + 90% conf = 10% risk (NOT 90% risk!)
+  const malProb = isBenign ? Math.max(0.01, 1 - (confidence ?? 0.5)) : (confidence ?? 0.5);
+  const malLower = isBenign ? Math.max(0.01, 1 - (upper ?? 0.99)) : (lower ?? 0.01);
+  const malUpper = isBenign ? Math.min(0.99, 1 - (lower ?? 0.01)) : (upper ?? 0.99);
+
+  const pct = Math.round(malProb * 100);
+  const lPct = Math.round(malLower * 100);
+  const uPct = Math.round(malUpper * 100);
 
   let score, label, roleColor, desc;
-  if (pct < 40)        { score = 1; label = 'Very Low Risk';     roleColor = 'var(--role-benign)';   desc = 'Screening suggests low concern. Routine check-up recommended.'; }
-  else if (pct < 55)   { score = 2; label = 'Low-Moderate Risk'; roleColor = '#5a8a4a';              desc = 'Some indicators present. Follow-up screening advised.'; }
-  else if (pct < 70)   { score = 3; label = 'Moderate Risk';     roleColor = 'var(--role-warning)';  desc = 'Notable indicators detected. Prompt consultation recommended.'; }
-  else if (pct < 85)   { score = 4; label = 'High Risk';         roleColor = '#b85c1a';              desc = 'Significant indicators detected. Urgent medical consultation required.'; }
-  else                 { score = 5; label = 'Very High Risk';    roleColor = 'var(--role-malignant)'; desc = 'Strong indicators of concern. Seek immediate medical attention.'; }
+  if (pct < 25)        { score = 1; label = 'Very Low Risk';     roleColor = 'var(--role-benign)';   desc = `Imaging appears benign (${modelConfPct}% confidence). Routine follow-up recommended.`; }
+  else if (pct < 45)   { score = 2; label = 'Low-Moderate Risk'; roleColor = '#5a8a4a';              desc = `Likely benign (${modelConfPct}% confidence) with mild variation. Clinical review advised.`; }
+  else if (pct < 65)   { score = 3; label = 'Moderate Risk';     roleColor = 'var(--role-warning)';  desc = 'Borderline or notable cellular indicators detected. Prompt specialist consultation recommended.'; }
+  else if (pct < 85)   { score = 4; label = 'High Risk';         roleColor = '#b85c1a';              desc = 'Significant suspicious indicators detected. Urgent medical evaluation required.'; }
+  else                 { score = 5; label = 'Very High Risk';    roleColor = 'var(--role-malignant)'; desc = 'Strong indicators of concern. Seek immediate specialist medical attention.'; }
 
   return (
     <div className="surface-elevated rounded-2xl p-6" style={{ border: `1px solid ${roleColor}30` }}>
       <div className="flex items-start justify-between mb-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--text-tertiary)' }}>
-            Early Warning Score
-          </p>
+          <div className="flex items-center gap-2 mb-1">
+            <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-tertiary)' }}>
+              Early Warning Score
+            </p>
+            <span
+              className="text-[10px] font-bold px-2 py-0.5 rounded-md capitalize"
+              style={{
+                background: isBenign ? 'rgba(43,122,87,0.12)' : 'rgba(192,48,64,0.12)',
+                color: isBenign ? 'var(--role-benign)' : 'var(--role-malignant)',
+              }}
+            >
+              {diagnosis || 'unknown'} ({modelConfPct}%)
+            </span>
+          </div>
           <h2 className="text-2xl font-bold" style={{ color: roleColor }}>{label}</h2>
         </div>
         <div
@@ -94,14 +113,15 @@ const EarlyWarningCard = ({ diagnosis, confidence, lower, upper }) => {
       <p className="text-sm leading-relaxed mb-4" style={{ color: 'var(--text-secondary)' }}>{desc}</p>
 
       <ConfidenceIntervalBar
-        confidence={confidence}
-        lower={lower}
-        upper={upper}
+        confidence={malProb}
+        lower={malLower}
+        upper={malUpper}
         patientMode={true}
+        label="Estimated Malignancy Likelihood"
       />
 
       <p className="mt-3 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
-        Range: {lPct}%–{uPct}% (wider because clinical data was AI-estimated)
+        Malignancy range: {lPct}%–{uPct}% (wider CI because clinical parameters were AI-estimated)
       </p>
     </div>
   );

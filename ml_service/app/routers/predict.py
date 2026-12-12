@@ -94,8 +94,27 @@ async def predict(
 
         if patient_mode:
             if not demo_mode:
+                # Compute unbiased visual probability first for histopathology Patient Mode conditioning
+                visual_mal_prob = None
+                if modality_id == MODALITY_HISTOPATHOLOGY:
+                    with torch.no_grad():
+                        vis_out = loaded_model(
+                            bag_tensor,
+                            torch.zeros((1, 10), dtype=torch.float32),
+                            modality_id=torch.tensor([modality_id], dtype=torch.long),
+                            has_image=torch.tensor([True], dtype=torch.bool),
+                            has_tabular=torch.tensor([False], dtype=torch.bool),
+                            return_details=True,
+                        )
+                        visual_mal_prob = float(F.softmax(vis_out['diagnosis_logits'], dim=1)[0, 1])
+
                 est_result = estimator.estimate_with_model(
-                    loaded_model, bag_tensor, clinical_model.age, primary_patch=bag_tensor[:, 0]
+                    loaded_model,
+                    bag_tensor,
+                    clinical_model.age,
+                    primary_patch=bag_tensor[:, 0],
+                    modality_id=modality_id,
+                    visual_mal_prob=visual_mal_prob,
                 )
             else:
                 est_result = estimator.estimate(bag_tensor[:, 0], clinical_model.age)

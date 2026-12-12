@@ -24,6 +24,11 @@ const caseSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  imageModality: {
+    type: String,
+    enum: ['auto', 'histopathology', 'ultrasound'],
+    default: 'auto'
+  },
   clinicalData: {
     type: mongoose.Schema.Types.Mixed,
     default: {}

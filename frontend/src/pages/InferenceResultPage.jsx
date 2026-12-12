@@ -9,7 +9,7 @@ import LoadingOverlay from '../components/shared/LoadingOverlay';
 import StatusBadge from '../components/shared/StatusBadge';
 import {
   ChevronLeft, Download, FileText, User, RefreshCw,
-  AlertTriangle, Stethoscope, Sparkles, ShieldAlert, Info
+  AlertTriangle, Stethoscope, Sparkles, ShieldAlert, Info, Layers
 } from 'lucide-react';
 import { truncateUUID, formatDate } from '../utils/helpers';
 import api from '../services/api';
@@ -27,9 +27,7 @@ const ConfidenceIntervalBar = ({ confidence, lower, upper, patientMode }) => {
         <span style={{ color: 'var(--text-secondary)' }}>Confidence</span>
         <span className="font-bold" style={{ color: 'var(--text-primary)' }}>{pct}%</span>
       </div>
-      {/* Bar */}
       <div className="relative h-3 rounded-full overflow-visible" style={{ background: 'var(--surface-base)' }}>
-        {/* CI range shading */}
         <div
           className="absolute top-0 h-full rounded-full opacity-30"
           style={{
@@ -38,7 +36,6 @@ const ConfidenceIntervalBar = ({ confidence, lower, upper, patientMode }) => {
             background: 'var(--accent)',
           }}
         />
-        {/* Point estimate */}
         <div
           className="absolute top-0 h-full w-1 rounded-full"
           style={{ left: `${pct}%`, background: 'var(--text-primary)', boxShadow: 'var(--shadow-raised)' }}
@@ -55,17 +52,16 @@ const ConfidenceIntervalBar = ({ confidence, lower, upper, patientMode }) => {
 
 // ─── Early Warning Score card (for patient mode) ──────────────────────────────
 const EarlyWarningCard = ({ diagnosis, confidence, lower, upper }) => {
-  const pct  = Math.round(confidence * 100);
+  const pct = Math.round(confidence * 100);
   const lPct = Math.round(lower * 100);
   const uPct = Math.round(upper * 100);
 
-  // Map to a 1-5 risk score
   let score, label, roleColor, desc;
-  if (pct < 40)        { score = 1; label = 'Very Low Risk';  roleColor = 'var(--role-benign)';   desc = 'Screening suggests low concern. Routine check-up recommended.'; }
-  else if (pct < 55)   { score = 2; label = 'Low-Moderate Risk'; roleColor = '#5a8a4a'; desc = 'Some indicators present. Follow-up screening advised.'; }
-  else if (pct < 70)   { score = 3; label = 'Moderate Risk';   roleColor = 'var(--role-warning)';  desc = 'Notable indicators detected. Prompt consultation recommended.'; }
-  else if (pct < 85)   { score = 4; label = 'High Risk';       roleColor = '#b85c1a'; desc = 'Significant indicators detected. Urgent medical consultation required.'; }
-  else                  { score = 5; label = 'Very High Risk';  roleColor = 'var(--role-malignant)'; desc = 'Strong indicators of concern. Seek immediate medical attention.'; }
+  if (pct < 40)        { score = 1; label = 'Very Low Risk';     roleColor = 'var(--role-benign)';   desc = 'Screening suggests low concern. Routine check-up recommended.'; }
+  else if (pct < 55)   { score = 2; label = 'Low-Moderate Risk'; roleColor = '#5a8a4a';              desc = 'Some indicators present. Follow-up screening advised.'; }
+  else if (pct < 70)   { score = 3; label = 'Moderate Risk';     roleColor = 'var(--role-warning)';  desc = 'Notable indicators detected. Prompt consultation recommended.'; }
+  else if (pct < 85)   { score = 4; label = 'High Risk';         roleColor = '#b85c1a';              desc = 'Significant indicators detected. Urgent medical consultation required.'; }
+  else                 { score = 5; label = 'Very High Risk';    roleColor = 'var(--role-malignant)'; desc = 'Strong indicators of concern. Seek immediate medical attention.'; }
 
   return (
     <div className="surface-elevated rounded-2xl p-6" style={{ border: `1px solid ${roleColor}30` }}>
@@ -85,9 +81,8 @@ const EarlyWarningCard = ({ diagnosis, confidence, lower, upper }) => {
         </div>
       </div>
 
-      {/* Score dots */}
       <div className="flex gap-2 mb-4">
-        {[1,2,3,4,5].map(i => (
+        {[1, 2, 3, 4, 5].map(i => (
           <div
             key={i}
             className="flex-1 h-2 rounded-full transition-all"
@@ -112,19 +107,95 @@ const EarlyWarningCard = ({ diagnosis, confidence, lower, upper }) => {
   );
 };
 
+// ─── Cross-Attention Modality & MIL Contribution Card ─────────────────────────
+const CrossAttentionCard = ({ attentionWeights, imageModality = 'histopathology' }) => {
+  if (!attentionWeights || attentionWeights.image == null || attentionWeights.clinical == null) {
+    return null;
+  }
+
+  const total = Math.max(attentionWeights.image + attentionWeights.clinical, 1e-6);
+  const imgPct = Math.round((attentionWeights.image / total) * 100);
+  const clinPct = 100 - imgPct;
+  const patches = Array.isArray(attentionWeights.patch_weights) ? attentionWeights.patch_weights : [];
+  const maxPatchVal = patches.length ? Math.max(...patches) : 0;
+  const modLabel = imageModality === 'ultrasound' ? 'Breast Ultrasound' : 'H&E Histopathology';
+
+  return (
+    <div className="surface p-5 rounded-xl space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Layers size={16} style={{ color: 'var(--accent)' }} />
+          <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Cross-Attention Modality Balance
+          </h3>
+        </div>
+        <span className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
+          {modLabel} {imgPct}% / Clinical {clinPct}%
+        </span>
+      </div>
+
+      <div className="h-3 w-full rounded-full overflow-hidden flex" style={{ background: 'var(--surface-base)' }}>
+        <div
+          style={{ width: `${imgPct}%`, background: 'var(--accent)', transition: 'width 0.6s ease' }}
+          title={`Image branch: ${imgPct}%`}
+        />
+        <div
+          style={{ width: `${clinPct}%`, background: 'var(--role-benign)', transition: 'width 0.6s ease' }}
+          title={`Clinical tabular branch: ${clinPct}%`}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4 text-xs" style={{ color: 'var(--text-secondary)' }}>
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--accent)' }} />
+          <span>Visual Encoder ({modLabel}): <strong className="font-mono">{imgPct}%</strong></span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--role-benign)' }} />
+          <span>Clinical Tabular MLP: <strong className="font-mono">{clinPct}%</strong></span>
+        </div>
+      </div>
+
+      {patches.length > 1 && (
+        <div className="pt-3 flex flex-wrap items-center gap-2" style={{ borderTop: '1px solid var(--surface-border)' }}>
+          <span className="text-[11px] font-medium mr-1" style={{ color: 'var(--text-tertiary)' }}>
+            MIL Patch Weights:
+          </span>
+          {patches.map((w, idx) => {
+            const isTop = w === maxPatchVal;
+            return (
+              <span
+                key={idx}
+                className="font-mono text-[11px] px-2 py-0.5 rounded-md"
+                style={{
+                  background: isTop ? 'var(--accent-dim)' : 'var(--surface-base)',
+                  color: isTop ? 'var(--accent)' : 'var(--text-secondary)',
+                  border: `1px solid ${isTop ? 'var(--accent-glow)' : 'var(--surface-border)'}`,
+                }}
+              >
+                P{idx + 1}: {Math.round(w * 100)}%{isTop ? ' (Grad-CAM++)' : ''}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 const InferenceResultPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [caseData, setCaseData] = useState(null);
-  const [result,   setResult]   = useState(null);
-  const [loading,  setLoading]  = useState(true);
-  const [analyzing,setAnalyzing]= useState(false);
-  const [error,    setError]    = useState(null);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [error, setError] = useState(null);
 
   const fetchCase = useCallback(async () => {
     try {
-      const res  = await api.get(`/api/cases/${id}`);
+      const res = await api.get(`/api/cases/${id}`);
       const flat = res.data.data;
       const { inferenceResult, ...caseFields } = flat;
       setCaseData(caseFields);
@@ -185,34 +256,30 @@ const InferenceResultPage = () => {
   );
 
   const isProcessing = caseData?.status === 'processing';
-  const isFailed     = caseData?.status === 'failed';
-  const isPending    = caseData?.status === 'pending';
-  const isComplete   = caseData?.status === 'complete';
+  const isFailed = caseData?.status === 'failed';
+  const isPending = caseData?.status === 'pending';
+  const isComplete = caseData?.status === 'complete';
 
-  const patientMode  = result?.patientMode === true;
-  const estData      = result?.estimatedClinicalData || null;
-  const confLower    = result?.confidenceLower ?? (result?.confidence ? result.confidence - 0.05 : 0);
-  const confUpper    = result?.confidenceUpper ?? (result?.confidence ? result.confidence + 0.05 : 1);
+  const patientMode = result?.patientMode === true;
+  const estData = result?.estimatedClinicalData || null;
+  const confLower = result?.confidenceLower ?? (result?.confidence ? result.confidence - 0.05 : 0);
+  const confUpper = result?.confidenceUpper ?? (result?.confidence ? result.confidence + 0.05 : 1);
 
-  // Incoherence flag: diagnosis says benign (low malignancy confidence) but
-  // prognosis shows high risk. The two heads are independent sigmoid outputs —
-  // prognosis is driven by clinical parameters, not the image diagnosis result.
   const isBenignHighRisk = isComplete && result &&
     result.diagnosis === 'benign' &&
-    (result.confidence ?? 0) < 0.35 &&
     (result.survivalProbability ?? 1) < 0.55;
 
   return (
     <div className="space-y-6 animate-fade-up pb-20 print:bg-white print:text-black">
 
-      {/* ── RESEARCH WATERMARK (print-only) ─────────────────────────────── */}
+      {/* Research watermark (print-only) */}
       <div className="hidden print:flex items-center justify-center py-3 mb-4 border-2 rounded-lg" style={{ borderColor: 'var(--role-malignant)' }}>
         <p className="font-black text-lg text-center tracking-widest uppercase" style={{ color: 'var(--role-malignant)' }}>
           FOR RESEARCH USE ONLY — NOT A MEDICAL DIAGNOSIS
         </p>
       </div>
 
-      {/* ── ETHICAL DISCLAIMER BANNER ────────────────────────────────────── */}
+      {/* Ethical disclaimer */}
       <div className="flex items-start gap-3 p-4 rounded-xl print:hidden" style={{ background: 'rgba(150,106,40,0.10)', border: '1px solid rgba(150,106,40,0.25)' }}>
         <ShieldAlert className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: 'var(--role-warning)' }} />
         <div className="flex-1">
@@ -226,7 +293,7 @@ const InferenceResultPage = () => {
         </div>
       </div>
 
-      {/* ── INCOHERENCE WARNING — benign image but high-risk prognosis ───── */}
+      {/* Incoherence warning — benign imaging finding alongside elevated clinical hazard risk */}
       {isBenignHighRisk && (
         <div className="flex items-start gap-3 p-4 rounded-xl print:hidden" style={{ background: 'rgba(192,48,64,0.08)', border: '1px solid rgba(192,48,64,0.22)' }}>
           <Info className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: 'var(--role-malignant)' }} />
@@ -235,37 +302,33 @@ const InferenceResultPage = () => {
               Note: Diagnosis and Prognosis results appear contradictory
             </p>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              The image analysis head classified this case as <strong style={{ color: 'var(--role-benign)' }}>Benign</strong>,
-              but the prognosis head shows a high-risk survival estimate. This happens because the two AI
-              heads are <strong style={{ color: 'var(--text-primary)' }}>independent models</strong> — the
-              prognosis is calculated entirely from the clinical parameters you entered (tumor size, grade,
-              receptor status, etc.), not from the image finding. If the clinical data entered represents an
-              aggressive profile, the prognosis head will reflect that regardless of the image result.{' '}
+              Cross-Attention multimodal fusion classified the imaging appearance as <strong style={{ color: 'var(--role-benign)' }}>Benign</strong>,
+              while the calibrated Cox survival head indicates elevated risk based on the clinical biomarkers entered (tumor stage/size, lymph nodes, grade, receptor status).{' '}
               <strong style={{ color: 'var(--text-primary)' }}>
-                In this case, prioritise the clinical diagnosis from your oncologist over these AI estimates.
+                Prioritise clinical staging and your oncologist evaluation over automated estimates.
               </strong>
             </p>
           </div>
         </div>
       )}
 
-      {/* ── PATIENT MODE BANNER ──────────────────────────────────────────── */}
+      {/* Patient mode banner */}
       {patientMode && isComplete && (
         <div className="flex items-start gap-3 p-4 rounded-xl" style={{ background: 'var(--accent-dim)', border: '1px solid var(--accent-glow)' }}>
           <Sparkles className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
           <div>
             <p className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>Patient Mode — AI-Estimated Clinical Profile</p>
             <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Clinical parameters were estimated from your scan using radiomics analysis.
+              Missing biomarkers were estimated from your scan using our auxiliary neural biomarker head and radiomic statistics.
               Results show an <strong style={{ color: 'var(--text-primary)' }}>Early Warning Score</strong> with wider
               confidence intervals to reflect this uncertainty. Expand the clinical panel below
-              to see what was estimated and each feature's confidence level.
+              to review estimated values and confidence scores.
             </p>
           </div>
         </div>
       )}
 
-      {/* ── PAGE HEADER ──────────────────────────────────────────────────── */}
+      {/* Page header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <button
@@ -303,7 +366,7 @@ const InferenceResultPage = () => {
         </div>
       </div>
 
-      {/* ── PATIENT META ─────────────────────────────────────────────────── */}
+      {/* Patient metadata strip */}
       <div className="surface p-4 rounded-xl flex flex-wrap gap-6 text-sm">
         <div className="flex items-center gap-2">
           <User size={16} style={{ color: 'var(--text-tertiary)' }} />
@@ -323,21 +386,21 @@ const InferenceResultPage = () => {
         </div>
       </div>
 
-      {/* ── PROCESSING STATE ─────────────────────────────────────────────── */}
+      {/* Processing state */}
       {isProcessing && (
         <div className="glass-surface p-8 flex flex-col items-center gap-4 text-center">
           <div className="w-12 h-12 border-4 rounded-full animate-spin" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
           <p className="font-semibold text-lg" style={{ color: 'var(--text-primary)' }}>AI Model is Analysing...</p>
           <p style={{ color: 'var(--text-secondary)' }} className="text-sm">
             {patientMode
-              ? 'Extracting radiomic features, estimating clinical profile, running diagnostic model...'
-              : 'Running multimodal fusion through ResNet50 + MLP + Cross-Attention layers...'}
+              ? 'Running neural biomarker estimator, Attention MIL, Cross-Attention fusion & XAI...'
+              : 'Running Attention MIL + Tabular MLP + Cross-Attention fusion + Grad-CAM++ & SHAP...'}
           </p>
           <p style={{ color: 'var(--text-tertiary)' }} className="text-xs">This page updates automatically.</p>
         </div>
       )}
 
-      {/* ── FAILED STATE ─────────────────────────────────────────────────── */}
+      {/* Failed state */}
       {isFailed && (
         <div className="glass-surface p-8 flex flex-col items-center gap-4 text-center" style={{ border: '1px solid rgba(192,48,64,0.2)' }}>
           <AlertTriangle className="w-12 h-12" style={{ color: 'var(--role-malignant)' }} />
@@ -347,7 +410,7 @@ const InferenceResultPage = () => {
         </div>
       )}
 
-      {/* ── PENDING STATE ────────────────────────────────────────────────── */}
+      {/* Pending state */}
       {isPending && (
         <div className="glass-surface p-8 flex flex-col items-center gap-4 text-center" style={{ border: '1px solid var(--role-warning)30' }}>
           <RefreshCw className="w-10 h-10" style={{ color: 'var(--role-warning)' }} />
@@ -356,11 +419,10 @@ const InferenceResultPage = () => {
         </div>
       )}
 
-      {/* ── COMPLETE — RESULTS ───────────────────────────────────────────── */}
+      {/* Complete — results */}
       {isComplete && result && (
         <div className="space-y-6">
-
-          {/* Row 1: Diagnosis/Warning + Prognosis */}
+          {/* Row 1: Diagnosis/Warning + Cox Survival Prognosis */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {patientMode ? (
               <EarlyWarningCard
@@ -371,7 +433,12 @@ const InferenceResultPage = () => {
               />
             ) : (
               <div className="space-y-4">
-                <DiagnosisCard diagnosis={result.diagnosis} confidence={result.confidence} />
+                <DiagnosisCard
+                  diagnosis={result.diagnosis}
+                  confidence={result.confidence}
+                  confidenceLower={confLower}
+                  confidenceUpper={confUpper}
+                />
                 <ConfidenceIntervalBar
                   confidence={result.confidence}
                   lower={confLower}
@@ -386,13 +453,19 @@ const InferenceResultPage = () => {
             />
           </div>
 
-          {/* Row 2: Estimated Clinical Params Card */}
+          {/* Row 2: Cross-Attention Modality Balance & MIL Patch Weights */}
+          <CrossAttentionCard
+            attentionWeights={result.attentionWeights}
+            imageModality={result.imageModality || caseData?.imageModality}
+          />
+
+          {/* Row 3: Estimated Clinical Params Card */}
           <EstimatedParamsCard
             estimatedClinicalData={estData}
             patientMode={patientMode}
           />
 
-          {/* Row 3: GradCAM + SHAP */}
+          {/* Row 4: Grad-CAM++ + Dual SHAP */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <GradCAMViewer
               originalImagePath={
@@ -405,14 +478,22 @@ const InferenceResultPage = () => {
                   ? `http://localhost:8000${result.gradcamImagePath}`
                   : null
               }
+              patchCount={result.patchCount ?? 1}
+              imageModality={result.imageModality || caseData?.imageModality || 'histopathology'}
+              xaiMethod={result.xaiMethod || 'Grad-CAM++'}
             />
-            <SHAPChart shapValues={result.shapValues} />
+            <SHAPChart
+              shapValues={result.shapValues}
+              prognosisShapValues={result.prognosisShapValues}
+            />
           </div>
 
-          {/* Row 4: Metadata + Watermark */}
+          {/* Row 5: Metadata + Watermark */}
           <div className="surface p-4 rounded-xl">
             <div className="flex flex-wrap gap-6 text-xs mb-3" style={{ color: 'var(--text-tertiary)' }}>
               <span>Model: <span style={{ color: 'var(--text-secondary)' }}>{result.modelVersion}</span></span>
+              <span>Domain: <span style={{ color: 'var(--text-secondary)' }}>{(result.imageModality || 'histopathology') === 'ultrasound' ? 'Breast Ultrasound' : 'H&E Histopathology'}</span></span>
+              <span>MIL Patches: <span style={{ color: 'var(--text-secondary)' }}>{result.patchCount ?? 1}</span></span>
               <span>Time: <span style={{ color: 'var(--text-secondary)' }}>{Math.round(result.processingTimeMs)}ms</span></span>
               <span>Demo Mode: <span style={{ color: 'var(--text-secondary)' }}>{result.demoMode ? 'Yes' : 'No'}</span></span>
               <span>

@@ -18,11 +18,16 @@ exports.createCase = async (req, res, next) => {
       }
     }
 
+    const allowedModalities = ['auto', 'histopathology', 'ultrasound'];
+    const rawModality = typeof req.body.imageModality === 'string' ? req.body.imageModality.trim().toLowerCase() : 'auto';
+    const imageModality = allowedModalities.includes(rawModality) ? rawModality : 'auto';
+
     const newCase = await Case.create({
       patientUUID: uuidv4(),
       physicianId: req.user._id,
       wsiFilePath: req.file.path,
       wsiOriginalName: req.file.originalname,
+      imageModality,
       clinicalData
     });
 

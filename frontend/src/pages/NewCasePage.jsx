@@ -60,6 +60,7 @@ const NewCasePage = () => {
   const [mode, setMode] = useState(null);
   const [step, setStep] = useState(0);
   const [wsiFile, setWsiFile] = useState(null);
+  const [imageModality, setImageModality] = useState('auto');
   const [patientAge, setPatientAge] = useState('');
   const [clinicalData, setClinicalData] = useState({
     age: '', tumor_size: '', lymph_nodes: '', grade: '2', ki67: 0,
@@ -150,6 +151,7 @@ const NewCasePage = () => {
       setSubmitStatus('Uploading scan data...');
       const formData = new FormData();
       formData.append('wsiFile', wsiFile);
+      formData.append('imageModality', imageModality);
       formData.append('clinicalData', JSON.stringify(clinicalPayload));
 
       const caseRes = await api.post('/api/cases', formData, {
@@ -311,14 +313,19 @@ const NewCasePage = () => {
               {step === 1 && (
                 <div className="animate-fade-up">
                   <h2 className="text-lg font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
-                    {mode === 'patient' ? 'Upload Your Scan Image' : 'Histopathology Image Upload'}
+                    {mode === 'patient' ? 'Upload Your Scan Image' : 'Diagnostic Image Upload'}
                   </h2>
                   <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
                     {mode === 'patient'
-                      ? 'Upload your MRI, mammogram, or histology scan (PNG, JPG, TIFF).'
-                      : 'Upload a histopathology image. The AI analyses a 224×224 representative patch from the image.'}
+                      ? 'Upload your H&E histopathology biopsy image or breast ultrasound scan (PNG, JPG, TIFF).'
+                      : 'Upload an H&E histopathology slide or breast ultrasound scan. Attention MIL pools up to 5 patches for joint diagnosis and Cox prognosis.'}
                   </p>
-                  <WSIDropzone onFileSelect={setWsiFile} file={wsiFile} />
+                  <WSIDropzone
+                    onFileSelect={setWsiFile}
+                    file={wsiFile}
+                    imageModality={imageModality}
+                    onModalityChange={setImageModality}
+                  />
                 </div>
               )}
 
@@ -395,7 +402,7 @@ const NewCasePage = () => {
                     {/* Image summary */}
                     <div className="p-4 rounded-xl" style={{ background: 'var(--surface-base)', border: '1px solid var(--surface-border)' }}>
                       <h3 className="text-xs font-semibold mb-2 uppercase tracking-wide" style={{ color: 'var(--accent)' }}>
-                        Scan Image
+                        Scan Image ({imageModality === 'ultrasound' ? 'Ultrasound' : 'H&E Slide'})
                       </h3>
                       <p className="text-sm" style={{ color: 'var(--text-primary)' }}>{wsiFile?.name}</p>
                       <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>{(wsiFile?.size / (1024 * 1024)).toFixed(2)} MB</p>
@@ -434,12 +441,11 @@ const NewCasePage = () => {
                       <div className="flex gap-3">
                         <Sparkles className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
                         <div>
-                          <p className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>Radiomics-Based Estimation</p>
+                          <p className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>Neural + Radiomics Estimation</p>
                           <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                            The AI will extract radiomic features (intensity, texture, edge patterns)
-                            from your image to predict Grade, KI67, ER/PR/HER2 status, and other
-                            markers before running the diagnostic model. Results will show which
-                            parameters were AI-estimated.
+                            The AI uses our auxiliary neural biomarker head plus radiomic texture statistics
+                            from your scan to estimate Grade, Ki-67, ER/PR/HER2, and mutation status before
+                            running multimodal fusion. Results mark all AI-estimated values and their confidence.
                           </p>
                         </div>
                       </div>

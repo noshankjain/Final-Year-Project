@@ -1,10 +1,16 @@
+import torch
 import torch.nn as nn
 
+
 class TabularFeatureExtractor(nn.Module):
-    def __init__(self):
+    """
+    3-layer MLP encoding 10 standardized clinical/molecular biomarkers -> 64-dim embedding.
+    """
+
+    def __init__(self, in_features: int = 10):
         super().__init__()
         self.mlp = nn.Sequential(
-            nn.Linear(10, 256),
+            nn.Linear(in_features, 256),
             nn.BatchNorm1d(256),
             nn.ReLU(),
             nn.Dropout(0.3),
@@ -13,8 +19,8 @@ class TabularFeatureExtractor(nn.Module):
             nn.ReLU(),
             nn.Dropout(0.3),
             nn.Linear(128, 64),
-            nn.ReLU()
+            nn.ReLU(),
         )
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.mlp(x)

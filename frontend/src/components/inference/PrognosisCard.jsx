@@ -72,7 +72,7 @@ const PrognosisCard = ({ survivalProbability, prognosisScore }) => {
         className="mt-4 pt-4 flex justify-between items-center text-sm"
         style={{ borderTop: '1px solid var(--surface-border)' }}
       >
-        <span style={{ color: 'var(--text-secondary)' }}>Prognostic score</span>
+        <span style={{ color: 'var(--text-secondary)' }}>Cox hazard risk score</span>
         <span
           className="font-mono text-sm px-2 py-0.5 rounded-md"
           style={{ background: 'var(--accent-dim)', color: 'var(--accent)' }}

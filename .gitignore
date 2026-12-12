@@ -47,9 +47,10 @@ htmlcov/
 ml_service/weights/*.pth
 ml_service/weights/*.pt
 ml_service/weights/*.bin
-ml_service/weights/training_log.json
-# Keep the directory itself
+ml_service/weights/legacy_*
+# Keep the directory and lightweight training logs/metadata tracked
 !ml_service/weights/.gitkeep
+!ml_service/weights/training_log.json
 
 # ── Uploaded files (runtime user data, not source code) ──
 ml_service/uploads/*

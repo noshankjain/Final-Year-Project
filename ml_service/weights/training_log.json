@@ -1,0 +1,155 @@
+{
+  "model_version": "2.0.0",
+  "best_epoch": 8,
+  "best_composite_score": 0.8649,
+  "breslow": {
+    "s0_60": 0.819454,
+    "risk_center": 0.161002,
+    "risk_std": 0.70949
+  },
+  "test_combined": {
+    "n": 1463,
+    "auc": 0.875,
+    "acc": 0.7485,
+    "f1": 0.7967
+  },
+  "test_breakhis_patient_disjoint": {
+    "n": 1346,
+    "auc": 0.8672,
+    "acc": 0.7348,
+    "f1": 0.7959
+  },
+  "test_kaggle_ultrasound_clinical": {
+    "n": 117,
+    "auc": 0.9527,
+    "acc": 0.906,
+    "f1": 0.8197
+  },
+  "test_survival_c_index": 0.6448,
+  "test_survival_n": 297,
+  "total_epochs": 9,
+  "datasets_used": [
+    "BreakHis Histopathology (40X, 100X, 200X, 400X) \u2014 strict patient-disjoint split across 81 patients",
+    "Multi-Modal Breast Cancer (Kaggle) \u2014 breast ultrasound + clinical CSV + METABRIC TP53/BRCA1",
+    "METABRIC Clinical & Mutations Cohort \u2014 non-overlapping patients for right-censored Cox survival"
+  ],
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 1.3053,
+      "train_auc": 0.8622,
+      "val_loss": 0.7971,
+      "val_auc": 0.7907,
+      "val_acc": 0.7426,
+      "val_f1": 0.7971,
+      "val_breakhis_auc": 0.7602,
+      "val_kaggle_auc": 0.9074,
+      "val_c_index": 0.6776,
+      "composite_score": 0.7568
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.1315,
+      "train_auc": 0.9376,
+      "val_loss": 0.7252,
+      "val_auc": 0.8807,
+      "val_acc": 0.7796,
+      "val_f1": 0.8142,
+      "val_breakhis_auc": 0.8772,
+      "val_kaggle_auc": 0.9261,
+      "val_c_index": 0.679,
+      "composite_score": 0.8202
+    },
+    {
+      "epoch": 3,
+      "train_loss": 1.0592,
+      "train_auc": 0.9661,
+      "val_loss": 0.8971,
+      "val_auc": 0.8364,
+      "val_acc": 0.7796,
+      "val_f1": 0.8237,
+      "val_breakhis_auc": 0.8286,
+      "val_kaggle_auc": 0.9379,
+      "val_c_index": 0.6765,
+      "composite_score": 0.7884
+    },
+    {
+      "epoch": 4,
+      "train_loss": 1.0413,
+      "train_auc": 0.9652,
+      "val_loss": 0.4951,
+      "val_auc": 0.9148,
+      "val_acc": 0.8949,
+      "val_f1": 0.922,
+      "val_breakhis_auc": 0.9006,
+      "val_kaggle_auc": 0.8996,
+      "val_c_index": 0.6841,
+      "composite_score": 0.8456
+    },
+    {
+      "epoch": 5,
+      "train_loss": 1.058,
+      "train_auc": 0.9567,
+      "val_loss": 0.6138,
+      "val_auc": 0.8685,
+      "val_acc": 0.8284,
+      "val_f1": 0.8773,
+      "val_breakhis_auc": 0.8429,
+      "val_kaggle_auc": 0.9603,
+      "val_c_index": 0.6884,
+      "composite_score": 0.8145
+    },
+    {
+      "epoch": 6,
+      "train_loss": 1.0064,
+      "train_auc": 0.972,
+      "val_loss": 0.9612,
+      "val_auc": 0.7876,
+      "val_acc": 0.7166,
+      "val_f1": 0.7858,
+      "val_breakhis_auc": 0.7414,
+      "val_kaggle_auc": 0.9665,
+      "val_c_index": 0.7021,
+      "composite_score": 0.7619
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.9283,
+      "train_auc": 0.9891,
+      "val_loss": 0.5988,
+      "val_auc": 0.9327,
+      "val_acc": 0.8537,
+      "val_f1": 0.8979,
+      "val_breakhis_auc": 0.9231,
+      "val_kaggle_auc": 0.9684,
+      "val_c_index": 0.6937,
+      "composite_score": 0.861
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.9402,
+      "train_auc": 0.9917,
+      "val_loss": 0.5127,
+      "val_auc": 0.9407,
+      "val_acc": 0.8772,
+      "val_f1": 0.9072,
+      "val_breakhis_auc": 0.9329,
+      "val_kaggle_auc": 0.968,
+      "val_c_index": 0.6881,
+      "composite_score": 0.8649
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.9697,
+      "train_auc": 0.9797,
+      "val_loss": 0.4553,
+      "val_auc": 0.9395,
+      "val_acc": 0.8999,
+      "val_f1": 0.925,
+      "val_breakhis_auc": 0.9303,
+      "val_kaggle_auc": 0.9555,
+      "val_c_index": 0.69,
+      "composite_score": 0.8646
+    }
+  ]
+}

@@ -27,10 +27,15 @@ const inferenceResultSchema = new mongoose.Schema({
   survivalProbability: {
     type: Number, min: 0, max: 1
   },
-  gradcamImagePath:  { type: String },
-  shapValues:        { type: mongoose.Schema.Types.Mixed },
-  processingTimeMs:  { type: Number },
-  modelVersion:      { type: String },
+  gradcamImagePath:    { type: String },
+  shapValues:          { type: mongoose.Schema.Types.Mixed },
+  prognosisShapValues: { type: mongoose.Schema.Types.Mixed, default: null },
+  attentionWeights:    { type: mongoose.Schema.Types.Mixed, default: null },
+  imageModality:       { type: String, default: 'histopathology' },
+  patchCount:          { type: Number, default: 1 },
+  xaiMethod:           { type: String, default: 'Grad-CAM++ & SHAP' },
+  processingTimeMs:    { type: Number },
+  modelVersion:        { type: String },
 
   // Patient Mode metadata
   patientMode:       { type: Boolean, default: false },

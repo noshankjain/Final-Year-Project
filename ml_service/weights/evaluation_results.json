@@ -1,0 +1,48 @@
+{
+  "combined": {
+    "n": 1463,
+    "auc": 0.875,
+    "acc": 0.7485,
+    "f1": 0.7967
+  },
+  "breakhis_patient_disjoint": {
+    "n": 1346,
+    "auc": 0.8672,
+    "acc": 0.7348,
+    "f1": 0.7959
+  },
+  "kaggle_ultrasound_clinical": {
+    "n": 117,
+    "auc": 0.9527,
+    "acc": 0.906,
+    "f1": 0.8197
+  },
+  "c_index": 0.6448,
+  "classification_report": {
+    "Benign": {
+      "precision": 0.5475841874084919,
+      "recall": 0.8637413394919169,
+      "f1-score": 0.6702508960573477,
+      "support": 433.0
+    },
+    "Malignant": {
+      "precision": 0.9243589743589744,
+      "recall": 0.7,
+      "f1-score": 0.7966850828729282,
+      "support": 1030.0
+    },
+    "accuracy": 0.7484620642515379,
+    "macro avg": {
+      "precision": 0.7359715808837332,
+      "recall": 0.7818706697459584,
+      "f1-score": 0.7334679894651379,
+      "support": 1463.0
+    },
+    "weighted avg": {
+      "precision": 0.8128459991371296,
+      "recall": 0.7484620642515379,
+      "f1-score": 0.7592647117921719,
+      "support": 1463.0
+    }
+  }
+}

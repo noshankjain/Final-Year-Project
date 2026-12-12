@@ -1,21 +1,18 @@
 import React, { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { UploadCloud, FileImage, X, AlertCircle, AlertTriangle, ArrowRight } from 'lucide-react';
+import {
+  UploadCloud, FileImage, X, AlertCircle, AlertTriangle,
+  ArrowRight, Microscope, Activity
+} from 'lucide-react';
 
-// ─── H&E Histopathology Image Validator ───────────────────────────────────────
-// Samples pixels from the image using a canvas and checks two things:
-// 1. Is the image predominantly grayscale? (MRI, CT, ultrasound, mammogram)
-// 2. Does it have the pink/purple color signature of H&E stained tissue?
-//
-// Returns: { valid: true } or { valid: false, type: 'grayscale'|'wrong_color', message: string }
-const validateHistopathologyImage = (file) => {
+// Sample uploaded image using canvas to auto-detect H&E Histopathology vs Breast Ultrasound
+const inspectImageModality = (file) => {
   return new Promise((resolve) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
 
     img.onload = () => {
       try {
-        // Sample at 50×50 = 2500 pixels — fast, representative
         const SAMPLE = 50;
         const canvas = document.createElement('canvas');
         canvas.width = SAMPLE;
@@ -25,79 +22,71 @@ const validateHistopathologyImage = (file) => {
         const { data } = ctx.getImageData(0, 0, SAMPLE, SAMPLE);
         URL.revokeObjectURL(url);
 
-        let totalSaturation = 0;
+        let totalSpread = 0;
         let grayPixels = 0;
         let pinkPurplePixels = 0;
+        let nonWhiteCount = 0;
         const TOTAL = SAMPLE * SAMPLE;
 
         for (let i = 0; i < data.length; i += 4) {
           const r = data[i], g = data[i + 1], b = data[i + 2];
-          // Skip near-white background pixels (common in H&E slides)
           if (r > 235 && g > 235 && b > 235) continue;
+          nonWhiteCount++;
 
           const max = Math.max(r, g, b);
           const min = Math.min(r, g, b);
-          // Saturation in HSV: (max - min) / max
-          const sat = max > 0 ? (max - min) / max : 0;
-          totalSaturation += sat;
+          const spread = max - min;
+          totalSpread += spread;
 
-          if (sat < 0.12) grayPixels++;
+          if (spread < 5) grayPixels++;
 
-          // Pink range (eosin stain): high R, moderate G, moderate B
-          const isPink = r > 160 && g > 80 && g < 200 && b > 80 && b < 200 && sat > 0.12;
-          // Purple range (hematoxylin stain): moderate R, low G, higher B
-          const isPurple = r > 80 && r < 200 && g < 140 && b > 100 && sat > 0.15;
-
+          const sat = max > 0 ? spread / max : 0;
+          const isPink = r > 150 && g > 70 && g < 215 && b > 80 && b < 215 && spread > 8;
+          const isPurple = r > 70 && r < 210 && g < 160 && b > 90 && sat > 0.08;
           if (isPink || isPurple) pinkPurplePixels++;
         }
 
-        const avgSat = totalSaturation / TOTAL;
-        const grayRatio = grayPixels / TOTAL;
+        const denom = Math.max(nonWhiteCount, 1);
+        const avgSpread = totalSpread / denom;
+        const grayRatio = grayPixels / denom;
         const pinkPurpleRatio = pinkPurplePixels / TOTAL;
 
-        // Grayscale image: MRI, CT, ultrasound, mammogram
-        if (avgSat < 0.10 || grayRatio > 0.72) {
-          resolve({
-            valid: false,
-            type: 'grayscale',
-            message: 'This image appears to be grayscale (MRI, CT scan, ultrasound, or mammogram). This model is trained exclusively on H&E stained histopathology slides and will produce unreliable results for other image types.',
-          });
+        // True grayscale scan (R≈G≈B) -> Breast Ultrasound domain
+        if (avgSpread < 3.5 || grayRatio > 0.85) {
+          resolve({ valid: true, detectedModality: 'ultrasound' });
           return;
         }
 
-        // Colored but doesn't have the pink/purple H&E signature
-        if (pinkPurpleRatio < 0.08 && avgSat < 0.22) {
-          resolve({
-            valid: false,
-            type: 'wrong_color',
-            message: 'This image does not appear to be an H&E stained tissue slide. Histopathology slides have a characteristic pink (eosin) and purple (hematoxylin) color profile. Please upload a slide stained with H&E.',
-          });
+        // Characteristic pink/purple or pale-stained H&E tissue signature
+        if (pinkPurpleRatio >= 0.04 || avgSpread >= 5.5) {
+          resolve({ valid: true, detectedModality: 'histopathology' });
           return;
         }
 
-        resolve({ valid: true });
+        // Unusual color tint that doesn't match ultrasound or H&E stain cleanly
+        resolve({
+          valid: false,
+          detectedModality: 'histopathology',
+          message: 'This color profile does not match typical H&E pink/purple tissue staining or grayscale breast ultrasound. Results may be less reliable unless confirmed.',
+        });
       } catch {
         URL.revokeObjectURL(url);
-        // On any canvas error, allow the upload (don't block on tool failure)
-        resolve({ valid: true });
+        resolve({ valid: true, detectedModality: 'histopathology' });
       }
     };
 
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      resolve({ valid: true });
+      resolve({ valid: true, detectedModality: 'histopathology' });
     };
 
     img.src = url;
   });
 };
 
-// ─── Component ────────────────────────────────────────────────────────────────
-const WSIDropzone = ({ onFileSelect, file }) => {
+const WSIDropzone = ({ onFileSelect, file, imageModality = 'auto', onModalityChange }) => {
   const [error, setError] = useState(null);
-  // validationWarning: { type, message } — soft warning, user can override
   const [validationWarning, setValidationWarning] = useState(null);
-  // pendingFile: the file that triggered a warning, held until user decides
   const [pendingFile, setPendingFile] = useState(null);
   const [validating, setValidating] = useState(false);
 
@@ -108,17 +97,20 @@ const WSIDropzone = ({ onFileSelect, file }) => {
     setValidationWarning(null);
     setError(null);
 
-    const result = await validateHistopathologyImage(f);
+    const result = await inspectImageModality(f);
     setValidating(false);
 
+    if (onModalityChange && result.detectedModality) {
+      onModalityChange(result.detectedModality);
+    }
+
     if (!result.valid) {
-      // Hold the file and show a warning — user can still override
       setPendingFile(f);
-      setValidationWarning({ type: result.type, message: result.message });
+      setValidationWarning({ message: result.message });
     } else {
       onFileSelect(f);
     }
-  }, [onFileSelect]);
+  }, [onFileSelect, onModalityChange]);
 
   const onDrop = useCallback((acceptedFiles, rejectedFiles) => {
     if (rejectedFiles?.length > 0) {
@@ -142,9 +134,9 @@ const WSIDropzone = ({ onFileSelect, file }) => {
     setError(null);
     setValidationWarning(null);
     setPendingFile(null);
+    if (onModalityChange) onModalityChange('auto');
   };
 
-  // User acknowledges the warning and uploads anyway
   const proceedAnyway = () => {
     if (pendingFile) {
       onFileSelect(pendingFile);
@@ -158,19 +150,18 @@ const WSIDropzone = ({ onFileSelect, file }) => {
     setValidationWarning(null);
   };
 
+  const activeModality = imageModality === 'ultrasound' ? 'ultrasound' : 'histopathology';
+
   return (
     <div className="w-full space-y-3">
-
-      {/* ── Validation warning panel ────────────────────────────────────── */}
+      {/* Unrecognized color profile warning (soft override allowed) */}
       {validationWarning && !file && (
-        <div className="p-4 rounded-xl" style={{ background: 'rgba(192,48,64,0.08)', border: '1px solid rgba(192,48,64,0.25)' }}>
+        <div className="p-4 rounded-xl" style={{ background: 'rgba(150,106,40,0.08)', border: '1px solid rgba(150,106,40,0.28)' }}>
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: 'var(--role-malignant)' }} />
+            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: 'var(--role-warning)' }} />
             <div className="flex-1">
-              <p className="text-sm font-semibold mb-1" style={{ color: 'var(--role-malignant)' }}>
-                {validationWarning.type === 'grayscale'
-                  ? 'Grayscale image detected — not a histopathology slide'
-                  : 'Image may not be an H&E histopathology slide'}
+              <p className="text-sm font-semibold mb-1" style={{ color: 'var(--role-warning)' }}>
+                Unusual image color profile detected
               </p>
               <p className="text-xs leading-relaxed mb-3" style={{ color: 'var(--text-secondary)' }}>
                 {validationWarning.message}
@@ -181,7 +172,7 @@ const WSIDropzone = ({ onFileSelect, file }) => {
                   className="btn-primary flex items-center gap-1.5"
                   style={{ padding: '7px 14px', fontSize: '13px' }}
                 >
-                  Choose a different image
+                  Choose another image
                 </button>
                 <button
                   onClick={proceedAnyway}
@@ -196,7 +187,6 @@ const WSIDropzone = ({ onFileSelect, file }) => {
         </div>
       )}
 
-      {/* ── Dropzone or file preview ──────────────────────────────────── */}
       {!file ? (
         <div
           {...getRootProps()}
@@ -224,16 +214,16 @@ const WSIDropzone = ({ onFileSelect, file }) => {
           </div>
 
           <h3 className="text-lg font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
-            {validating ? 'Checking image type...' : isDragActive ? 'Drop here...' : 'Drag & drop histopathology image'}
+            {validating ? 'Inspecting imaging domain...' : isDragActive ? 'Drop scan here...' : 'Drag & drop diagnostic scan'}
           </h3>
-          <p className="text-sm text-center max-w-sm mb-1" style={{ color: 'var(--text-secondary)' }}>
+          <p className="text-sm text-center max-w-md mb-1" style={{ color: 'var(--text-secondary)' }}>
             {validating
-              ? 'Validating color profile to confirm H&E staining...'
-              : 'Supported: H&E stained tissue slides (PNG, JPG, TIFF). Max 500 MB.'}
+              ? 'Detecting H&E histopathology vs Breast Ultrasound...'
+              : 'Supported: H&E Histopathology slides and Breast Ultrasound scans (PNG, JPG, TIFF). Max 500 MB.'}
           </p>
           {!validating && (
             <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-              MRI, CT, ultrasound, and mammogram images are not supported.
+              Up to 5 representative regions are analyzed automatically via Attention MIL pooling.
             </p>
           )}
 
@@ -245,25 +235,69 @@ const WSIDropzone = ({ onFileSelect, file }) => {
           )}
         </div>
       ) : (
-        <div className="surface p-6 rounded-2xl flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ background: 'var(--accent-dim)', color: 'var(--accent)' }}>
-              <FileImage size={24} />
+        <div className="space-y-3">
+          <div className="surface p-5 rounded-2xl flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ background: 'var(--accent-dim)', color: 'var(--accent)' }}>
+                <FileImage size={24} />
+              </div>
+              <div>
+                <p className="font-medium" style={{ color: 'var(--text-primary)' }}>{file.name}</p>
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{(file.size / (1024 * 1024)).toFixed(2)} MB</p>
+              </div>
             </div>
-            <div>
-              <p className="font-medium" style={{ color: 'var(--text-primary)' }}>{file.name}</p>
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{(file.size / (1024 * 1024)).toFixed(2)} MB</p>
-            </div>
+            <button
+              onClick={removeFile}
+              className="p-2 rounded-lg transition-colors"
+              style={{ color: 'var(--text-tertiary)' }}
+              onMouseEnter={e => { e.currentTarget.style.color = 'var(--role-malignant)'; e.currentTarget.style.background = 'rgba(192,48,64,0.08)'; }}
+              onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-tertiary)'; e.currentTarget.style.background = 'transparent'; }}
+              aria-label="Remove file"
+            >
+              <X size={20} />
+            </button>
           </div>
-          <button
-            onClick={removeFile}
-            className="p-2 rounded-lg transition-colors"
-            style={{ color: 'var(--text-tertiary)' }}
-            onMouseEnter={e => { e.currentTarget.style.color = 'var(--role-malignant)'; e.currentTarget.style.background = 'rgba(192,48,64,0.08)'; }}
-            onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-tertiary)'; e.currentTarget.style.background = 'transparent'; }}
-          >
-            <X size={20} />
-          </button>
+
+          {/* Explicit Domain Verification Toggle */}
+          {onModalityChange && (
+            <div
+              className="p-3.5 rounded-xl flex flex-wrap items-center justify-between gap-3"
+              style={{ background: 'var(--surface-base)', border: '1px solid var(--surface-border)' }}
+            >
+              <div>
+                <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Imaging Domain Encoder
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Auto-detected from image profile. Override if needed.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                {[
+                  { id: 'histopathology', label: 'H&E Histopathology', icon: Microscope },
+                  { id: 'ultrasound', label: 'Breast Ultrasound', icon: Activity },
+                ].map(({ id, label, icon: ModIcon }) => {
+                  const selected = activeModality === id;
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      onClick={() => onModalityChange(id)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+                      style={{
+                        background: selected ? 'var(--accent)' : 'var(--surface-raised)',
+                        color: selected ? '#F1ECE6' : 'var(--text-secondary)',
+                        border: `1px solid ${selected ? 'var(--accent)' : 'var(--surface-border-hi)'}`,
+                      }}
+                    >
+                      <ModIcon size={13} />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -138,9 +138,9 @@ const EstimatedParamsCard = ({ estimatedClinicalData, patientMode }) => {
             >
               <Info size={13} className="flex-shrink-0 mt-0.5" />
               <p className="text-[11px] leading-relaxed">
-                AI-estimated parameters use radiomics features extracted from the image patch:
-                intensity statistics, GLCM texture, edge density, and colour channels.
-                Accuracy is lower than user-provided data. Confidence values above reflect estimation uncertainty.
+                AI-estimated parameters combine our trained auxiliary neural biomarker head on ResNet50
+                embeddings with radiomic texture statistics (entropy, contrast, edge density).
+                Confidence values above reflect estimation uncertainty compared with biopsy lab values.
               </p>
             </div>
           )}

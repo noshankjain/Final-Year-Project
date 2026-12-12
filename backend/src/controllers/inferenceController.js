@@ -34,6 +34,9 @@ exports.analyzeCase = async (req, res, next) => {
         if (caseItem.clinicalData) {
           formData.append('clinical_data', JSON.stringify(caseItem.clinicalData));
         }
+        if (caseItem.imageModality) {
+          formData.append('image_modality', caseItem.imageModality);
+        }
 
         const mlServiceUrl = process.env.ML_SERVICE_URL || 'http://localhost:8000';
         const startTime = Date.now();
@@ -61,8 +64,13 @@ exports.analyzeCase = async (req, res, next) => {
           survivalProbability:   r.survival_probability ?? 0.5,
           gradcamImagePath:      r.gradcam_image_path || '',
           shapValues:            r.shap_values || {},
+          prognosisShapValues:   r.prognosis_shap_values || null,
+          attentionWeights:      r.attention_weights || null,
+          imageModality:         r.image_modality || 'histopathology',
+          patchCount:            r.patch_count ?? 1,
+          xaiMethod:             r.xai_method || 'Grad-CAM++ & SHAP',
           processingTimeMs:      r.processing_time_ms || processingTimeMs,
-          modelVersion:          r.model_version || '1.0.0',
+          modelVersion:          r.model_version || '2.0.0',
           patientMode:           r.patient_mode ?? false,
           estimatedClinicalData: r.estimated_clinical_data || null,
           demoMode:              r.demo_mode ?? true,
